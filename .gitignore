@@ -1,0 +1,9 @@
+# Build artifacts
+*.o
+*.exe
+smartev
+
+# Runtime backups & unrelated large simulation outputs
+logs/
+Results/
+low_batt.log

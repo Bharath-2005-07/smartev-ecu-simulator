@@ -1,0 +1,36 @@
+# SmartEV Challenge 70-Second Drive Scenario
+# Format: tick,type,val1,val2,text
+# Mission 1: Wake the car (0 s)
+0,SPEED_REQ,40,0,
+0,MEDIA,1,0,
+# Mission 2: Hit the highway (10 s)
+10,SPEED_REQ,90,0,
+# Mission 7: Under attack (15-17 s)
+15,ATK_UNKNOWN,0,0,
+15,ATK_BAD_LEN,0,0,
+16,ATK_FLOOD,8,0,
+17,ATK_BAD_CSUM,0,0,
+18,ATK_REPLAY,0,0,
+19,ATK_RANGE,350,0,
+19,ATK_DIAG_SPOOF,153,0,
+# Mission 3: Something on the road (20-30 s)
+20,OBSTACLE,18.0,10.0,
+30,OBSTACLE_CLEAR,0,0,
+# Mission 4: Road closed (25 s)
+25,ROAD_CLOSE,4,7,
+# Mission 5: V2V warning from ahead (35 s)
+35,V2V,0,0,BRAKE
+36,V2V,0,0,HELLO_NOISE
+37,ATK_V2V_FLOOD,6,0,
+# Mission 6: Heat (45-65 s)
+45,COOLANT,95,0,
+50,COOLANT,78,0,
+55,BATT_TEMP,65,0,
+60,OBD_READ,13,0,
+60,OBD_READ,5,0,
+60,OBD_READ,91,0,
+60,OBD_READ,1,0,
+60,OBD_CLEAR,0,0,
+65,BATT_TEMP,40,0,
+65,OBD_CLEAR,0,0,
+65,SPEED_REQ,40,0,

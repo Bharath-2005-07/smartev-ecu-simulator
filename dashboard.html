@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SmartEV — 70s Real-Time Cockpit &amp; Traceback Demo</title>
+  <style>
+    :root {
+      --bg: #0b111b;
+      --panel: #131c2b;
+      --border: #23324a;
+      --text: #e6edf7;
+      --muted: #8b9bb4;
+      --green: #22c55e;
+      --yellow: #f59e0b;
+      --red: #ef4444;
+      --cyan: #38bdf8;
+      --purple: #a855f7;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; padding: 16px;
+      background: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    .header {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 12px; padding: 12px 16px; background: var(--panel);
+      border: 1px solid var(--border); border-radius: 10px; margin-bottom: 14px;
+    }
+    .title { font-size: 1.15rem; font-weight: 700; color: var(--cyan); }
+    .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    button {
+      background: #1e293b; color: var(--text); border: 1px solid var(--border);
+      padding: 6px 12px; border-radius: 6px; cursor: pointer; font-weight: 600;
+    }
+    button:hover { border-color: var(--cyan); }
+    button.primary { background: #0284c7; border-color: #0284c7; }
+    select {
+      background: #1e293b; color: var(--text); border: 1px solid var(--border);
+      padding: 6px 8px; border-radius: 6px;
+    }
+    .timeline {
+      display: flex; align-items: center; gap: 12px; padding: 10px 16px;
+      background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+      margin-bottom: 14px;
+    }
+    .timeline input[type=range] { flex: 1; accent-color: var(--cyan); }
+    .tick-badge { font-family: monospace; font-size: 1.05rem; font-weight: 700; min-width: 90px; }
+    .grid-layout {
+      display: grid; grid-template-columns: repeat(12, 1fr); gap: 14px;
+    }
+    .card {
+      background: var(--panel); border: 1px solid var(--border);
+      border-radius: 10px; padding: 14px;
+    }
+    .span-4 { grid-column: span 4; }
+    .span-6 { grid-column: span 6; }
+    .span-8 { grid-column: span 8; }
+    .span-12 { grid-column: span 12; }
+    @media (max-width: 980px) {
+      .span-4, .span-6, .span-8 { grid-column: span 12; }
+    }
+    .card h3 {
+      margin: 0 0 10px 0; font-size: 0.85rem; text-transform: uppercase;
+      letter-spacing: 0.06em; color: var(--muted);
+    }
+    .state-pill {
+      display: inline-block; padding: 4px 12px; border-radius: 999px;
+      font-weight: 700; font-size: 0.9rem;
+    }
+    .st-CRUISE { background: rgba(34,197,94,0.18); color: var(--green); border: 1px solid var(--green); }
+    .st-SLOW { background: rgba(245,158,11,0.18); color: var(--yellow); border: 1px solid var(--yellow); }
+    .st-BRAKE, .st-STOPPED { background: rgba(239,68,68,0.18); color: var(--red); border: 1px solid var(--red); }
+    .metric-row { display: flex; justify-content: space-between; margin: 8px 0 4px; font-size: 0.9rem; }
+    .bar-bg { height: 10px; background: #0f172a; border-radius: 999px; overflow: hidden; border: 1px solid var(--border); }
+    .bar-fill { height: 100%; transition: width 0.15s ease; }
+    .kv-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; font-size: 0.88rem; }
+    .kv { background: #0f172a; padding: 8px 10px; border-radius: 6px; border: 1px solid #1e293b; }
+    .kv .k { color: var(--muted); font-size: 0.75rem; }
+    .kv .v { font-family: monospace; font-size: 0.98rem; font-weight: 700; margin-top: 2px; }
+    .map-grid {
+      display: grid; grid-template-columns: repeat(8, 28px); gap: 4px;
+      justify-content: center; margin: 8px 0;
+    }
+    .cell {
+      width: 28px; height: 28px; border-radius: 4px; display: flex;
+      align-items: center; justify-content: center; font-size: 0.75rem; font-weight: 700;
+      border: 1px solid #1e293b; background: #0f172a; color: var(--muted);
+    }
+    .cell.block { background: #334155; color: #94a3b8; }
+    .cell.closed47 { background: rgba(239,68,68,0.28); border-color: var(--red); color: var(--red); }
+    .cell.trail { background: rgba(56,189,248,0.16); border-color: #0369a1; color: var(--cyan); }
+    .cell.goal { border-color: var(--green); color: var(--green); }
+    .cell.car { background: var(--cyan); color: #082f49; border-color: #e0f2fe; }
+    .ids-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+    .trace-box {
+      height: 240px; overflow-y: auto; background: #090e17; border: 1px solid var(--border);
+      border-radius: 8px; padding: 8px; font-family: monospace; font-size: 0.82rem;
+    }
+    .trace-item {
+      padding: 4px 8px; border-radius: 4px; margin-bottom: 4px; cursor: pointer;
+      display: flex; gap: 10px; align-items: baseline;
+    }
+    .trace-item:hover { background: #172234; }
+    .trace-item.active { background: #1e293b; border-left: 3px solid var(--cyan); }
+    .tag { font-weight: 700; min-width: 56px; }
+    .tag-INFO { color: var(--cyan); }
+    .tag-SEC { color: var(--red); }
+    .tag-NAV { color: var(--purple); }
+    .tag-V2V { color: var(--yellow); }
+    .tag-THERM { color: #fb923c; }
+    .tag-DIAG { color: #f43f5e; }
+    .tag-STATE { color: var(--green); }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div>
+      <div class="title">SmartEV — 70-Second Real-Time Cockpit &amp; Traceback Viewer</div>
+      <div style="font-size:0.8rem;color:var(--muted);">Live replay of C simulation telemetry (<code style="color:var(--cyan);">telemetry_data.js</code>)</div>
+    </div>
+    <div class="controls">
+      <button id="btnPlay" class="primary">Play</button>
+      <button id="btnPrev">-1s</button>
+      <button id="btnNext">+1s</button>
+      <button id="btnReset">Reset</button>
+      <label style="font-size:0.85rem;color:var(--muted);">Speed:
+        <select id="selSpeed">
+          <option value="1000">1x (Real-time 1s)</option>
+          <option value="350" selected>3x (Demo)</option>
+          <option value="150">7x (Fast)</option>
+        </select>
+      </label>
+    </div>
+  </div>
+
+  <div class="timeline">
+    <span class="tick-badge" id="tickLabel">t = 00 / 70s</span>
+    <input type="range" id="scrubber" min="0" max="70" value="0" />
+    <span id="stateBadge" class="state-pill st-STOPPED">STOPPED</span>
+  </div>
+
+  <div class="grid-layout">
+    <!-- Powertrain & Battery -->
+    <div class="card span-4">
+      <h3>Powertrain &amp; Battery</h3>
+      <div class="metric-row"><span>Speed / Target</span><span id="valSpeed">0.0 / 0 km/h</span></div>
+      <div class="bar-bg"><div id="barSpeed" class="bar-fill" style="width:0%;background:var(--cyan);"></div></div>
+
+      <div class="metric-row"><span>Motor PWM Duty</span><span id="valPwm">0.0%</span></div>
+      <div class="bar-bg"><div id="barPwm" class="bar-fill" style="width:0%;background:var(--purple);"></div></div>
+
+      <div class="metric-row"><span>Battery SoC (Regen)</span><span id="valSoc">80.00% (+0.000%)</span></div>
+      <div class="bar-bg"><div id="barSoc" class="bar-fill" style="width:80%;background:var(--green);"></div></div>
+
+      <div class="kv-grid" style="margin-top:12px;">
+        <div class="kv"><div class="k">Media</div><div class="v" id="valMedia">OFF</div></div>
+        <div class="kv"><div class="k">Hazard Lights</div><div class="v" id="valHazard">OFF</div></div>
+      </div>
+    </div>
+
+    <!-- Thermal, Perception & V2V -->
+    <div class="card span-4">
+      <h3>Thermal, Perception &amp; V2V</h3>
+      <div class="kv-grid">
+        <div class="kv"><div class="k">Coolant / Fan</div><div class="v" id="valCool">70.0 C / OFF</div></div>
+        <div class="kv"><div class="k">Battery Temp / DTC</div><div class="v" id="valBatt">35.0 C / NONE</div></div>
+        <div class="kv"><div class="k">LiDAR / Camera</div><div class="v" id="valSensors">999 / 999 m</div></div>
+        <div class="kv"><div class="k">Fused Dist / TTC</div><div class="v" id="valTtc">999.0 m / 999.0 s</div></div>
+      </div>
+      <div class="kv" style="margin-top:8px;">
+        <div class="k">Active Warnings</div>
+        <div class="v" id="valWarn" style="font-size:0.82rem;color:var(--yellow);word-break:break-word;">NONE</div>
+      </div>
+    </div>
+
+    <!-- 8x8 A* Navigation Map -->
+    <div class="card span-4">
+      <h3>A* Navigation Map (8x8)</h3>
+      <div id="mapGrid" class="map-grid"></div>
+      <div class="kv-grid" style="margin-top:8px;">
+        <div class="kv"><div class="k">Cell / Replans</div><div class="v" id="valPos">(0, 0) | 0</div></div>
+        <div class="kv"><div class="k">GPS (Lat, Lon)</div><div class="v" id="valGps" style="font-size:0.82rem;">12.9340, 77.5340</div></div>
+      </div>
+    </div>
+
+    <!-- Cybersecurity / IDS -->
+    <div class="card span-4">
+      <h3>Cybersecurity &amp; IDS Counters</h3>
+      <div class="ids-grid">
+        <div class="kv"><div class="k">CAN Valid</div><div class="v" id="idValid" style="color:var(--green);">0</div></div>
+        <div class="kv"><div class="k">Unknown</div><div class="v" id="idUnk" style="color:var(--red);">0</div></div>
+        <div class="kv"><div class="k">Bad Len</div><div class="v" id="idLen" style="color:var(--red);">0</div></div>
+        <div class="kv"><div class="k">CAN Flood</div><div class="v" id="idFld" style="color:var(--red);">0</div></div>
+        <div class="kv"><div class="k">Bad Csum</div><div class="v" id="idCs" style="color:var(--red);">0</div></div>
+        <div class="kv"><div class="k">Replay</div><div class="v" id="idRpl" style="color:var(--red);">0</div></div>
+        <div class="kv"><div class="k">Out-of-Rng</div><div class="v" id="idRng" style="color:var(--red);">0</div></div>
+        <div class="kv"><div class="k">Diag Spoof</div><div class="v" id="idDiag" style="color:var(--red);">0</div></div>
+      </div>
+      <div class="kv" style="margin-top:8px;">
+        <div class="k">V2V UDP (Accepted / Dropped / Flood)</div>
+        <div class="v" id="idV2v">0 / 0 / 0</div>
+      </div>
+    </div>
+
+    <!-- Previous Tracebacks & Event History -->
+    <div class="card span-8">
+      <h3>Event &amp; Traceback History (0s → Current Tick — Click Any Row to Jump)</h3>
+      <div id="traceBox" class="trace-box"></div>
+    </div>
+  </div>
+
+  <script src="telemetry_data.js"></script>
+  <script>
+    const INITIAL_GRID = [
+      [0,0,0,0,0,0,0,0],
+      [0,1,1,1,1,0,0,0],
+      [0,0,0,0,1,0,0,0],
+      [0,0,1,0,1,0,1,0],
+      [0,0,1,0,0,0,1,0],
+      [0,0,1,1,1,1,0,0],
+      [0,0,0,0,0,0,1,0],
+      [0,0,0,1,0,0,0,0]
+    ];
+
+    const data = window.SMARTEV_DATA || [];
+    const scrubber = document.getElementById("scrubber");
+    scrubber.max = Math.max(0, data.length - 1);
+
+    // Build deterministic traceback log from telemetry transitions
+    const tracebacks = [];
+    for (let i = 0; i < data.length; i++) {
+      const cur = data[i];
+      const prev = i > 0 ? data[i - 1] : null;
+      if (i === 0) {
+        tracebacks.push({ t: cur.t, tag: "INFO", msg: `Drive started (SoC=${cur.soc.toFixed(2)}%, State=${cur.state}, Media=${cur.mus ? "ON" : "OFF"})` });
+      } else {
+        if (cur.state !== prev.state) {
+          tracebacks.push({ t: cur.t, tag: "STATE", msg: `State transition ${prev.state} -> ${cur.state} (target=${cur.tgt.toFixed(0)} km/h, spd=${cur.spd.toFixed(1)} km/h)` });
+        }
+        if (cur.tgt !== prev.tgt && cur.state === prev.state) {
+          tracebacks.push({ t: cur.t, tag: "INFO", msg: `Target speed updated to ${cur.tgt.toFixed(0)} km/h` });
+        }
+        if (cur.unk > prev.unk) tracebacks.push({ t: cur.t, tag: "SEC", msg: `Rejected UNKNOWN CAN ID (0x666)` });
+        if (cur.len > prev.len) tracebacks.push({ t: cur.t, tag: "SEC", msg: `Rejected BAD LENGTH CAN frame` });
+        if (cur.fld > prev.fld) tracebacks.push({ t: cur.t, tag: "SEC", msg: `CAN FLOOD detected (>5 frames/tick) -> quarantined` });
+        if (cur.cs > prev.cs)   tracebacks.push({ t: cur.t, tag: "SEC", msg: `Rejected BAD CHECKSUM CAN frame` });
+        if (cur.rpl > prev.rpl) tracebacks.push({ t: cur.t, tag: "SEC", msg: `Blocked REPLAY attack (duplicate seq)` });
+        if (cur.rng > prev.rng) tracebacks.push({ t: cur.t, tag: "SEC", msg: `Blocked OUT-OF-RANGE CAN payload` });
+        if (cur.diag > prev.diag) tracebacks.push({ t: cur.t, tag: "SEC", msg: `Blocked unauthorized OBD-II clear (DIAG SPOOF)` });
+        if (cur.v2vf > prev.v2vf) tracebacks.push({ t: cur.t, tag: "SEC", msg: `V2V UDP FLOOD rate-limited (+${cur.v2vf - prev.v2vf} dropped)` });
+        if (cur.v2va > prev.v2va) tracebacks.push({ t: cur.t, tag: "V2V", msg: `Accepted V2V BRAKE warning -> SLOW 20 km/h` });
+        if (cur.v2vd > prev.v2vd) tracebacks.push({ t: cur.t, tag: "V2V", msg: `Dropped unknown V2V UDP packet` });
+        if (cur.obst && !prev.obst) tracebacks.push({ t: cur.t, tag: "STATE", msg: `Obstacle detected! Fused=${cur.fused.toFixed(2)} m, TTC=${cur.ttc.toFixed(2)} s` });
+        if (!cur.obst && prev.obst) tracebacks.push({ t: cur.t, tag: "INFO", msg: `Obstacle cleared` });
+        if (cur.repl > prev.repl) tracebacks.push({ t: cur.t, tag: "NAV", msg: `Road (4,7) closed -> A* replanned from (${cur.r},${cur.c})` });
+        if (cur.fan && !prev.fan) tracebacks.push({ t: cur.t, tag: "THERM", msg: `Coolant ${cur.cool.toFixed(1)} C >= 90 C -> Cooling fan ON` });
+        if (!cur.fan && prev.fan) tracebacks.push({ t: cur.t, tag: "THERM", msg: `Coolant ${cur.cool.toFixed(1)} C <= 80 C -> Cooling fan OFF` });
+        if (cur.dtc && !prev.dtc) tracebacks.push({ t: cur.t, tag: "DIAG", msg: `Battery ${cur.batt.toFixed(1)} C > 60 C -> DTC P0A7E stored, STOPPED` });
+        if (!cur.dtc && prev.dtc) tracebacks.push({ t: cur.t, tag: "DIAG", msg: `Battery ${cur.batt.toFixed(1)} C <= 60 C -> DTC P0A7E cleared, resuming` });
+      }
+    }
+
+    let idx = 0;
+    let timer = null;
+
+    function render(i) {
+      if (!data.length) return;
+      idx = Math.max(0, Math.min(data.length - 1, i));
+      const d = data[idx];
+      scrubber.value = idx;
+      const maxTick = data.length > 0 ? data[data.length - 1].t : 0;
+      document.getElementById("tickLabel").textContent = `t = ${String(d.t).padStart(2, "0")} / ${maxTick}s`;
+
+      const badge = document.getElementById("stateBadge");
+      badge.textContent = d.state;
+      badge.className = `state-pill st-${d.state}`;
+
+      document.getElementById("valSpeed").textContent = `${d.spd.toFixed(1)} / ${d.tgt.toFixed(0)} km/h`;
+      document.getElementById("barSpeed").style.width = `${Math.min(100, (d.spd / 120) * 100)}%`;
+
+      document.getElementById("valPwm").textContent = `${d.pwm.toFixed(1)}%`;
+      document.getElementById("barPwm").style.width = `${d.pwm}%`;
+
+      document.getElementById("valSoc").textContent = `${d.soc.toFixed(2)}% (+${d.regen.toFixed(3)}%)`;
+      const socBar = document.getElementById("barSoc");
+      socBar.style.width = `${d.soc}%`;
+      socBar.style.background = d.soc < 20 ? "var(--red)" : "var(--green)";
+
+      document.getElementById("valMedia").textContent = !d.mus ? "OFF" : (d.mute ? "MUTED" : "PLAYING");
+      document.getElementById("valHazard").textContent = d.haz ? "ON" : "OFF";
+      document.getElementById("valCool").textContent = `${d.cool.toFixed(1)} C / ${d.fan ? "ON" : "OFF"}`;
+      document.getElementById("valBatt").textContent = `${d.batt.toFixed(1)} C / ${d.dtc ? "P0A7E" : "NONE"}`;
+      document.getElementById("valSensors").textContent = d.obst ? `${d.lidar.toFixed(1)} / ${d.cam.toFixed(1)} m` : "CLEAR";
+      document.getElementById("valTtc").textContent = d.obst ? `${d.fused.toFixed(2)} m / ${d.ttc.toFixed(2)} s` : "SAFE";
+      document.getElementById("valWarn").textContent = d.warn;
+
+      document.getElementById("idValid").textContent = d.valid;
+      document.getElementById("idUnk").textContent = d.unk;
+      document.getElementById("idLen").textContent = d.len;
+      document.getElementById("idFld").textContent = d.fld;
+      document.getElementById("idCs").textContent = d.cs;
+      document.getElementById("idRpl").textContent = d.rpl;
+      document.getElementById("idRng").textContent = d.rng;
+      document.getElementById("idDiag").textContent = d.diag;
+      document.getElementById("idV2v").textContent = `${d.v2va} / ${d.v2vd} / ${d.v2vf}`;
+
+      // Render 8x8 A* grid + trail up to idx
+      const visited = new Set();
+      for (let k = 0; k <= idx; k++) visited.add(`${data[k].r},${data[k].c}`);
+      const mapEl = document.getElementById("mapGrid");
+      mapEl.innerHTML = "";
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          const cell = document.createElement("div");
+          cell.className = "cell";
+          if (r === d.r && c === d.c) {
+            cell.classList.add("car");
+            cell.textContent = "EV";
+          } else if (r === 4 && c === 7 && d.closed47) {
+            cell.classList.add("closed47");
+            cell.textContent = "X";
+          } else if (INITIAL_GRID[r][c] === 1) {
+            cell.classList.add("block");
+            cell.textContent = "#";
+          } else if (r === 7 && c === 7) {
+            cell.classList.add("goal");
+            cell.textContent = "G";
+          } else if (visited.has(`${r},${c}`)) {
+            cell.classList.add("trail");
+            cell.textContent = "·";
+          }
+          mapEl.appendChild(cell);
+        }
+      }
+      document.getElementById("valPos").textContent = `(${d.r}, ${d.c}) | ${d.repl}`;
+      const lat = 12.9340 + 0.0005 * d.r;
+      const lon = 77.5340 + 0.0005 * d.c;
+      document.getElementById("valGps").textContent = `${lat.toFixed(4)}, ${lon.toFixed(4)}`;
+
+      // Render previous tracebacks up to current tick d.t
+      const tbEl = document.getElementById("traceBox");
+      tbEl.innerHTML = "";
+      const visible = tracebacks.filter(item => item.t <= d.t);
+      for (const item of visible) {
+        const row = document.createElement("div");
+        row.className = "trace-item" + (item.t === d.t ? " active" : "");
+        row.innerHTML = `<span style="color:var(--muted);">[t=${String(item.t).padStart(2,"0")}s]</span>` +
+                        `<span class="tag tag-${item.tag}">${item.tag}</span>` +
+                        `<span>${item.msg}</span>`;
+        row.onclick = () => { pause(); render(item.t); };
+        tbEl.appendChild(row);
+      }
+      tbEl.scrollTop = tbEl.scrollHeight;
+    }
+
+    function play() {
+      if (timer) return;
+      document.getElementById("btnPlay").textContent = "Pause";
+      const interval = parseInt(document.getElementById("selSpeed").value, 10);
+      timer = setInterval(() => {
+        if (idx >= data.length - 1) { pause(); return; }
+        render(idx + 1);
+      }, interval);
+    }
+
+    function pause() {
+      if (timer) { clearInterval(timer); timer = null; }
+      document.getElementById("btnPlay").textContent = "Play";
+    }
+
+    document.getElementById("btnPlay").onclick = () => timer ? pause() : play();
+    document.getElementById("btnPrev").onclick = () => { pause(); render(idx - 1); };
+    document.getElementById("btnNext").onclick = () => { pause(); render(idx + 1); };
+    document.getElementById("btnReset").onclick = () => { pause(); render(0); };
+    document.getElementById("selSpeed").onchange = () => { if (timer) { pause(); play(); } };
+    scrubber.oninput = (e) => { pause(); render(parseInt(e.target.value, 10)); };
+
+    render(0);
+  </script>
+</body>
+</html>
